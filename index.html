@@ -1,0 +1,640 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<link rel="icon" href="data:," />
+<title>App Source Detector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#0b0e13;
+    --bg-2:#10141c;
+    --card:#141922;
+    --card-2:#1a2029;
+    --line:#232b38;
+    --line-soft:#1c232f;
+    --text:#eef2f7;
+    --muted:#9aa7b8;
+    --faint:#6b7889;
+    --accent:#3ddc84; /* android green */
+    --danger:#ff5a52;
+    --danger-bg:#d92d20;
+    --warn:#f5b84c;
+    --radius:20px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(61,220,132,.07), transparent 60%),
+      radial-gradient(700px 500px at -10% 110%, rgba(64,140,255,.06), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height:100dvh;
+    line-height:1.5;
+    display:flex; flex-direction:column;
+  }
+  button{font:inherit; min-height:44px; cursor:pointer}
+
+  /* ---------- top strip ---------- */
+  .topbar{
+    max-width:560px; width:100%; margin:0 auto; padding:16px 18px 0;
+    display:flex; align-items:center; gap:10px;
+    font-family:"JetBrains Mono", ui-monospace, monospace;
+    font-size:11.5px; letter-spacing:.04em; color:var(--faint);
+    text-transform:uppercase;
+  }
+  .pulse{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;
+    box-shadow:0 0 0 0 rgba(61,220,132,.5); animation:pulse 2.2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(61,220,132,.45)}70%{box-shadow:0 0 0 9px rgba(61,220,132,0)}100%{box-shadow:0 0 0 0 rgba(61,220,132,0)}}
+  .topbar .sep{flex:1;height:1px;background:var(--line-soft)}
+  .device-chip{border:1px solid var(--line); border-radius:999px; padding:3px 10px; color:var(--muted); text-transform:none; letter-spacing:0}
+
+  /* ---------- the uninstall sheet: the whole first screen ---------- */
+  .stage{flex:1; display:grid; place-items:center; padding:22px 18px 30px; width:100%}
+  .sheet{
+    width:100%; max-width:430px;
+    background:linear-gradient(180deg, var(--card-2), var(--card));
+    border:1px solid var(--line);
+    border-radius:26px;
+    padding:30px 24px 24px;
+    text-align:center;
+    box-shadow:0 30px 70px -30px rgba(0,0,0,.8);
+    animation:rise .45s cubic-bezier(.2,.8,.25,1) both;
+  }
+  @keyframes rise{from{opacity:0; transform:translateY(14px)} to{opacity:1; transform:none}}
+  .icon-stage{
+    width:96px;height:96px;margin:2px auto 16px;border-radius:26px;
+    display:grid;place-items:center;
+    background:var(--stage, #222a36);
+    border:1px solid rgba(255,255,255,.08);
+    box-shadow:0 18px 40px -18px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.08);
+    animation:pop .5s cubic-bezier(.2,.9,.3,1.2) both .06s;
+  }
+  @keyframes pop{from{opacity:0; transform:scale(.8)} to{opacity:1; transform:scale(1)}}
+  .icon-stage svg{width:52px;height:52px;display:block}
+  .icon-stage.unknown svg{width:42px;height:42px}
+  .detected-label{font-family:"JetBrains Mono",monospace; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--faint); margin:0 0 6px}
+  .headline{font-size:25px; font-weight:800; letter-spacing:-.01em; line-height:1.25; margin:0 0 6px}
+  .sub{color:var(--muted); font-size:14.5px; margin:0 auto 14px; max-width:36ch}
+  .pkg-line{font-family:"JetBrains Mono",monospace; font-size:11.5px; color:var(--faint); word-break:break-all; margin:0 0 18px}
+
+  .confidence{
+    display:inline-flex; align-items:center; gap:7px;
+    font-size:12px; font-weight:700; padding:4px 11px; border-radius:999px;
+    border:1px solid var(--line); color:var(--muted); margin-bottom:18px;
+  }
+  .confidence .dot{width:7px;height:7px;border-radius:50%;background:var(--warn)}
+  .confidence.high .dot{background:var(--accent)}
+  .confidence.high{color:#b9f4d6}
+
+  /* ---------- actions ---------- */
+  .btn-uninstall{
+    width:100%; min-height:58px;
+    display:flex; align-items:center; justify-content:center; gap:10px;
+    background:linear-gradient(180deg, #f04438, var(--danger-bg));
+    border:1px solid rgba(255,255,255,.14);
+    border-radius:16px; color:#fff;
+    font-size:17.5px; font-weight:800; letter-spacing:.01em;
+    box-shadow:0 16px 34px -14px rgba(217,45,32,.55), inset 0 1px 0 rgba(255,255,255,.18);
+    transition:filter .15s, transform .1s;
+  }
+  .btn-uninstall:hover{filter:brightness(1.07)}
+  .btn-uninstall:active{transform:scale(.985)}
+  .btn-uninstall svg{width:21px;height:21px}
+  .actions.disabled .btn-uninstall{background:#3a2321; color:#c98a86; box-shadow:none; border-color:rgba(255,255,255,.06)}
+
+  .btn-row{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px}
+  .btn-secondary{
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    background:rgba(255,255,255,.03); color:var(--text);
+    border:1px solid var(--line); border-radius:14px; padding:12px 10px;
+    font-size:14.5px; font-weight:700; min-height:48px;
+    transition:border-color .15s, background .15s;
+  }
+  .btn-secondary:hover{border-color:#334155; background:rgba(255,255,255,.05)}
+  .btn-secondary svg{width:18px;height:18px}
+
+  .sheet-note{font-size:12.5px; color:var(--faint); margin:14px 2px 0}
+  .wrong-link{
+    background:none; border:0; color:var(--muted); min-height:40px;
+    font-size:13.5px; font-weight:700; text-decoration:underline; text-underline-offset:3px;
+    padding:6px 8px; margin-top:4px;
+  }
+  .wrong-link:hover{color:var(--text)}
+
+  .feedback{
+    display:none; margin-top:14px; text-align:left;
+    border:1px solid var(--line); border-radius:14px; padding:13px 15px;
+    background:rgba(255,255,255,.02); font-size:13.5px; color:var(--muted);
+  }
+  .feedback.show{display:block; animation:rise .35s ease both}
+  .feedback strong{color:var(--text)}
+  .feedback code{font-family:"JetBrains Mono",monospace; font-size:12px; background:#0d1117; border:1px solid var(--line-soft); padding:1px 6px; border-radius:6px; color:#c9d6e4; word-break:break-all}
+
+  /* ---------- inline picker (inside the sheet, only when needed) ---------- */
+  .picker-inline{display:none; margin-top:16px; text-align:left; border-top:1px solid var(--line-soft); padding-top:16px}
+  .picker-inline.show{display:block; animation:rise .35s ease both}
+  .picker-inline h3{font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:var(--faint); font-weight:800; margin:0 0 10px; text-align:center}
+  .picker-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:8px}
+  .app-tile{
+    background:var(--bg-2); border:1px solid var(--line-soft); border-radius:14px;
+    padding:10px 2px 8px; display:flex; flex-direction:column; align-items:center; gap:6px;
+    color:var(--text); font-size:11px; font-weight:700; min-height:76px;
+    transition:border-color .15s, background .15s;
+  }
+  .app-tile:hover{border-color:#334155}
+  .app-tile.selected{border-color:var(--accent); background:rgba(61,220,132,.07)}
+  .app-tile .tile-icon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center}
+  .app-tile .tile-icon svg{width:21px;height:21px}
+  .picker-note{font-size:12px; color:var(--faint); margin:10px 2px 0; text-align:center}
+
+  /* ---------- everything else, folded away below ---------- */
+  .below{max-width:560px; width:100%; margin:0 auto; padding:0 18px 48px}
+  details.more{
+    border:1px solid var(--line-soft); border-radius:16px; background:var(--bg-2);
+  }
+  details.more summary{
+    list-style:none; cursor:pointer; min-height:48px;
+    display:flex; align-items:center; gap:10px;
+    padding:12px 16px; font-size:14px; font-weight:700; color:var(--muted);
+  }
+  details.more summary::-webkit-details-marker{display:none}
+  details.more summary:hover{color:var(--text)}
+  details.more summary .chev{margin-left:auto; transition:transform .2s; color:var(--faint); font-size:12px}
+  details.more[open ] summary .chev{transform:rotate(180deg)}
+  .more-body{padding:2px 16px 18px}
+  .more-body h4{font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--faint); font-weight:800; margin:20px 0 10px}
+  .more-body h4:first-child{margin-top:6px}
+
+  .signals{display:grid; gap:8px}
+  .signal{
+    display:flex; gap:10px; align-items:flex-start;
+    background:var(--card); border:1px solid var(--line-soft); border-radius:12px; padding:10px 12px;
+  }
+  .signal .tag{
+    font-family:"JetBrains Mono",monospace; font-size:10.5px; font-weight:500;
+    border-radius:7px; padding:3px 7px; flex:none; margin-top:1px;
+    background:#1d2531; color:#aebdd0; border:1px solid var(--line);
+  }
+  .signal.hit .tag{background:rgba(61,220,132,.12); color:#8df0ba; border-color:rgba(61,220,132,.3)}
+  .signal p{margin:0; font-size:13px; color:var(--muted)}
+  .signal p b{color:var(--text); font-weight:700}
+  .signal code{font-family:"JetBrains Mono",monospace; font-size:11.5px; color:#c9d6e4; word-break:break-all}
+
+  .steps{display:grid; gap:8px; counter-reset:step}
+  .step{display:flex; gap:11px; background:var(--card); border:1px solid var(--line-soft); border-radius:12px; padding:11px 12px; font-size:13.5px; color:var(--muted)}
+  .step b{color:var(--text)}
+  .step .n{
+    counter-increment:step; flex:none; width:22px;height:22px;border-radius:50%;
+    background:#1d2531; border:1px solid var(--line); color:var(--text);
+    display:grid; place-items:center; font-size:12px; font-weight:800; margin-top:1px;
+  }
+  .step .n::before{content:counter(step)}
+  .note-box{
+    border:1px solid rgba(245,184,76,.35); background:rgba(245,184,76,.06);
+    border-radius:12px; padding:12px 14px; font-size:13.5px; color:#e8d9b8; margin-top:14px;
+  }
+  .note-box b{color:var(--warn)}
+
+  .test-row{display:flex; flex-wrap:wrap; gap:8px}
+  .test-chip{
+    border:1px solid var(--line); background:var(--card); color:var(--muted);
+    border-radius:999px; padding:8px 13px; font-size:12.5px; font-weight:700; min-height:38px;
+    transition:color .15s, border-color .15s;
+  }
+  .test-chip:hover{color:var(--text); border-color:#334155}
+  .test-chip.active{color:#8df0ba; border-color:rgba(61,220,132,.4)}
+  .fineprint{font-size:12px; color:var(--faint); margin-top:10px}
+  .fineprint code{font-family:"JetBrains Mono",monospace}
+
+  footer{max-width:560px; width:100%; margin:0 auto; padding:0 18px 26px; color:var(--faint); font-size:12px; text-align:center}
+
+  @media (min-width:640px){
+    .sheet{padding:34px 30px 26px}
+    .headline{font-size:27px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation-duration:.01ms !important; transition-duration:.01ms !important}
+  }
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <span class="pulse" aria-hidden="true"></span>
+    <span>Uninstall</span>
+    <span class="sep" aria-hidden="true"></span>
+    <span class="device-chip" id="deviceChip">Checking device…</span>
+  </div>
+
+  <!-- ============ THE SHEET: what the link opens to ============ -->
+  <main class="stage">
+    <section class="sheet" id="resultCard" aria-live="polite">
+      <div class="icon-stage" id="iconStage"></div>
+      <p class="detected-label" id="detectedLabel">Detected app</p>
+      <p class="headline" id="headline"></p>
+      <p class="sub" id="subText"></p>
+      <p class="pkg-line" id="menuPkg"></p>
+      <div><span class="confidence" id="confidence"><span class="dot"></span><span id="confidenceText"></span></span></div>
+
+      <div class="actions" id="actions">
+        <button class="btn-uninstall" id="menuUninstall" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+          <span id="uninstallLabel">Uninstall</span>
+        </button>
+        <div class="btn-row">
+          <button class="btn-secondary" id="menuAppInfo" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M12 11.2V16"/><circle cx="12" cy="7.9" r=".6" fill="currentColor" stroke="none"/></svg>
+            App info
+          </button>
+          <button class="btn-secondary" id="menuShare" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3.5"/><path d="m7.8 6.8 4.2-4.2 4.2 4.2"/><path d="M5 13.5V20a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 20v-6.5"/></svg>
+            Share
+          </button>
+        </div>
+      </div>
+
+      <p class="sheet-note" id="btnNote"></p>
+      <button class="wrong-link" id="changeBtn" type="button">Not the right app? Choose another</button>
+
+      <div class="feedback" id="feedback" role="status"></div>
+
+      <!-- picker lives inside the sheet; it only appears when no app was
+           detected, or when the user taps "Not the right app?" -->
+      <div class="picker-inline" id="pickerSection">
+        <h3 id="pickerTitle">Which app did you open this link from?</h3>
+        <div class="picker-grid" id="pickerGrid"></div>
+        <p class="picker-note">Picking an app only aims the Uninstall button above at it. Nothing is installed, removed, or changed on your phone.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ folded-away detail ============ -->
+  <div class="below">
+    <details class="more">
+      <summary>How this works — and what was checked <span class="chev" aria-hidden="true">▾</span></summary>
+      <div class="more-body">
+        <h4>What this page checked</h4>
+        <div class="signals" id="signals"></div>
+
+        <h4>How uninstalling works</h4>
+        <div class="steps">
+          <div class="step"><span class="n"></span><p>The uninstall sheet above is the first thing on screen when the link opens — no other page or menu in between.</p></div>
+          <div class="step"><span class="n"></span><p>Tap <b>Uninstall</b> and Android's own uninstall confirmation dialog opens for that app — the same dialog as uninstalling from your home screen.</p></div>
+          <div class="step"><span class="n"></span><p>Tap <b>Uninstall</b> in that dialog to remove the app. Only you can do this step — that's by design.</p></div>
+          <div class="step"><span class="n"></span><p>Dialog didn't appear? Some in-app browsers block it — open this page in Chrome and tap <b>Uninstall</b> again, or use <b>App info</b> and uninstall from there.</p></div>
+        </div>
+
+        <div class="note-box">
+          <b>Honest limit:</b> a website can never uninstall an app by itself — Android reserves the final tap for you, in its own confirmation dialog. Tapping Uninstall above asks Android to show that dialog for the app; nothing is removed until you confirm there. On iPhone or desktop the dialog can't be triggered, so App info explains the manual route instead.
+        </div>
+
+        <h4>Test the detection</h4>
+        <div class="test-row" id="testRow"></div>
+        <p class="fineprint">These simulate arriving from each app by adding a <code>?from=</code> parameter — the same signal a shared link can carry. Add <code>&amp;auto=1</code> to a link and, when the app is detected on Android, the page also jumps straight to Android's uninstall dialog on open. Real arrivals are detected from the referrer and browser hints automatically.</p>
+      </div>
+    </details>
+  </div>
+
+  <footer>Detection runs entirely in your browser. No data leaves this page.</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- App catalogue ----------------
+     pkg = Android package name, used only to target the uninstall intent
+     and the App info settings page. */
+  var ICONS = {
+    x: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M18.9 1.15h3.68l-8.04 9.19L24 22.85h-7.41l-5.8-7.58-6.64 7.58H.47l8.6-9.83L0 1.15h7.59l5.24 6.93 6.07-6.93Zm-1.29 19.5h2.04L6.49 3.24H4.3l13.31 17.41Z"/></svg>',
+    telegram: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M21.9 3.3 18.7 18.6c-.24 1.06-.87 1.32-1.76.82l-4.87-3.59-2.35 2.26c-.26.26-.48.48-.98.48l.35-5 9.1-8.22c.4-.35-.09-.54-.61-.2L6.6 13.36 1.73 11.84c-1.06-.33-1.08-1.06.22-1.57L20.96 2.9c.88-.33 1.65.2.94.4Z"/></svg>',
+    discord: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20.32 4.37a19.8 19.8 0 0 0-4.93-1.51 13.8 13.8 0 0 0-.64 1.28 18.3 18.3 0 0 0-5.5 0 13.8 13.8 0 0 0-.64-1.28c-1.71.29-3.37.8-4.93 1.51A20.3 20.3 0 0 0 .1 18.06a19.9 19.9 0 0 0 6.04 3.03c.49-.66.92-1.36 1.29-2.1a12.9 12.9 0 0 1-2.03-.97c.17-.12.34-.25.5-.38a14.2 14.2 0 0 0 12.2 0c.16.13.33.26.5.38-.65.39-1.33.71-2.03.97.37.74.8 1.44 1.29 2.1a19.8 19.8 0 0 0 6.04-3.03 20.2 20.2 0 0 0-3.58-13.69ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42s.95-2.42 2.16-2.42 2.18 1.09 2.16 2.42c0 1.34-.95 2.42-2.16 2.42Zm7.96 0c-1.18 0-2.16-1.08-2.16-2.42s.95-2.42 2.16-2.42 2.18 1.09 2.16 2.42c0 1.34-.95 2.42-2.16 2.42Z"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12.04 2a9.9 9.9 0 0 0-8.4 15.2L2 22l4.9-1.6A10 10 0 1 0 12.04 2Zm0 1.8a8.2 8.2 0 1 1-4.19 15.24l-.3-.18-3.12 1.02 1.04-3.04-.2-.31A8.2 8.2 0 0 1 12.04 3.8Zm-3.34 3.9c-.18 0-.47.07-.72.35-.25.28-1 .97-1 2.36s1.02 2.74 1.16 2.93c.15.19 2 3.16 5 4.3 2.5.89 3.01.71 3.55.6.55-.11 1.77-.72 2.02-1.42.25-.7.25-1.29.17-1.42-.07-.13-.27-.2-.57-.35-.3-.15-1.77-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.95-.94 1.14-.17.2-.35.22-.65.08-.3-.15-1.26-.47-2.4-1.48-.89-.79-1.48-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.14-.13.3-.35.45-.52.15-.18.2-.3.3-.5.1-.2.05-.38-.02-.53-.08-.15-.68-1.62-.93-2.22-.23-.56-.48-.59-.65-.59h-.56Z"/></svg>',
+    facebook: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.09 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07Z"/></svg>',
+    instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.6" cy="6.4" r="1.3" fill="#fff" stroke="none"/></svg>',
+    messenger: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.14.25.35.25.57l.05 1.78c.02.57.6.94 1.13.71l1.98-.87c.17-.08.36-.08.54-.02.88.26 1.86.4 2.91.4 5.64 0 10-4.13 10-9.7S17.64 2 12 2Zm6 7.46-2.94 4.67c-.47.74-1.54.97-2.25.48l-2.34-1.6a.6.6 0 0 0-.68 0l-3.12 2.3c-.42.31-.97-.18-.71-.63l2.94-4.67c.47-.74 1.54-.97 2.25-.48l2.34 1.6c.2.14.48.14.68 0l3.12-2.3c.42-.31.97.18.71.63Z"/></svg>',
+    youtube: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M23.5 6.19a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.5A3.02 3.02 0 0 0 .5 6.19C0 8.07 0 12 0 12s0 3.93.5 5.81a3.02 3.02 0 0 0 2.12 2.14c1.88.5 9.38.5 9.38.5s7.5 0 9.38-.5a3.02 3.02 0 0 0 2.12-2.14C24 15.93 24 12 24 12s0-3.93-.5-5.81ZM9.55 15.57V8.43L15.82 12l-6.27 3.57Z"/></svg>',
+    tiktok: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.9 2.9 0 1 1-2.31-2.84v-3.5a6.37 6.37 0 1 0 5.76 6.33V8.75a8.16 8.16 0 0 0 4.77 1.52V6.83a4.85 4.85 0 0 1-1-.14Z"/></svg>',
+    reddit: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 0A12 12 0 1 0 24 12 12 12 0 0 0 12 0Zm5.01 13.46a2.9 2.9 0 0 1-1.06 2.24 6.9 6.9 0 0 1-3.95 1.1 6.9 6.9 0 0 1-3.95-1.1 2.9 2.9 0 0 1-1.06-2.24c0-.16.02-.32.05-.47a3.2 3.2 0 0 1-.78-2.1 3.24 3.24 0 0 1 3.24-3.24c.16 0 .32.01.47.04a8.4 8.4 0 0 1 4.28-1.19l.72-3.38a.24.24 0 0 1 .29-.19l2.36.53a1.07 1.07 0 1 1 .05.42l-2.2-.5-.65 3.04a8.4 8.4 0 0 1 4.18 1.18c.15-.03.31-.04.47-.04a3.24 3.24 0 0 1 2.47 5.35c.03.15.05.31.05.47ZM9.28 12.14a1.46 1.46 0 1 0 1.46 1.46 1.46 1.46 0 0 0-1.46-1.46Zm5.7 3.36a.34.34 0 0 0-.48 0 3.6 3.6 0 0 1-4.95 0 .34.34 0 1 0-.48.48 4.3 4.3 0 0 0 5.91 0 .34.34 0 0 0 0-.48Zm-.24-3.36a1.46 1.46 0 1 0 1.46 1.46 1.46 1.46 0 0 0-1.46-1.46Z"/></svg>',
+    gmail: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M22 6.4v11.2A2.4 2.4 0 0 1 19.6 20h-3.8V10.7L12 13.5l-3.8-2.8V20H4.4A2.4 2.4 0 0 1 2 17.6V6.4l10 7.1 10-7.1Z" opacity=".95"/><path d="M12 11.6 2 4.5A2.4 2.4 0 0 1 4.4 4h15.2c.54 0 1.03.18 1.42.48L12 11.6Z"/></svg>',
+    chrome: '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 4.75a7.25 7.25 0 1 0 7.25 7.25h-3.63A3.62 3.62 0 1 1 12 8.38V4.75Zm0-2.4c2.48 0 4.74.9 6.47 2.4H12a7.25 7.25 0 0 1 7.22 6.35l2.34-4.05A11.65 11.65 0 0 0 12 2.35Zm9.9 6.4-3.7 6.4a7.25 7.25 0 0 1-4.08 4.6l3.16 2.03a11.66 11.66 0 0 0 4.62-13.03ZM5.8 5.4A11.65 11.65 0 0 0 2.9 18.6l3.35-5.8A7.25 7.25 0 0 1 9.6 4.94L5.8 5.4Z" opacity=".95"/></svg>',
+    browser: '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4M12 2.8c2.6 2.5 3.9 5.6 3.9 9.2s-1.3 6.7-3.9 9.2c-2.6-2.5-3.9-5.6-3.9-9.2S9.4 5.3 12 2.8Z"/></svg>',
+    unknown: '<svg viewBox="0 0 24 24" fill="none" stroke="#9aa7b8" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/><path d="M11 8.2a2.9 2.9 0 0 1 2.9 2.9c0 1.9-2.9 2.1-2.9 3.7"/><circle cx="11" cy="17.6" r=".4" fill="#9aa7b8"/></svg>'
+  };
+
+  var APPS = {
+    x:         { name:"X (Twitter)", short:"X",         pkg:"com.twitter.android",        color:"#000000", stage:"#1c1f24", domains:["t.co","twitter.com","x.com"], keys:["x","twitter"] },
+    telegram:  { name:"Telegram",    short:"Telegram",  pkg:"org.telegram.messenger",     color:"#229ED9", stage:"#12303f", domains:["t.me","telegram.org","telegram.me"], keys:["telegram","tg"] },
+    discord:   { name:"Discord",     short:"Discord",   pkg:"com.discord",                color:"#5865F2", stage:"#23264d", domains:["discord.com","discord.gg","discordapp.com"], keys:["discord"] },
+    whatsapp:  { name:"WhatsApp",    short:"WhatsApp",  pkg:"com.whatsapp",               color:"#25D366", stage:"#0f2f1e", domains:["whatsapp.com","wa.me"], keys:["whatsapp","wa"] },
+    facebook:  { name:"Facebook",    short:"Facebook",  pkg:"com.facebook.katana",        color:"#1877F2", stage:"#12283f", domains:["facebook.com","fb.com","fb.me","l.facebook.com","lm.facebook.com"], keys:["facebook","fb"] },
+    instagram: { name:"Instagram",   short:"Instagram", pkg:"com.instagram.android",      color:"#E1306C", stage:"#38131f", domains:["instagram.com","l.instagram.com"], keys:["instagram","ig"] },
+    messenger: { name:"Messenger",   short:"Messenger", pkg:"com.facebook.orca",          color:"#0084FF", stage:"#0f2c47", domains:["messenger.com","m.me"], keys:["messenger"] },
+    youtube:   { name:"YouTube",     short:"YouTube",   pkg:"com.google.android.youtube", color:"#FF0000", stage:"#3a1212", domains:["youtube.com","youtu.be","m.youtube.com"], keys:["youtube","yt"] },
+    tiktok:    { name:"TikTok",      short:"TikTok",    pkg:"com.zhiliaoapp.musically",   color:"#161823", stage:"#1d2029", domains:["tiktok.com","vm.tiktok.com"], keys:["tiktok"] },
+    reddit:    { name:"Reddit",      short:"Reddit",    pkg:"com.reddit.frontpage",       color:"#FF4500", stage:"#3a1c0e", domains:["reddit.com","redd.it"], keys:["reddit"] },
+    gmail:     { name:"Gmail",       short:"Gmail",     pkg:"com.google.android.gm",      color:"#EA4335", stage:"#381a17", domains:["mail.google.com"], keys:["gmail"] },
+    chrome:    { name:"Chrome",      short:"Chrome",    pkg:"com.android.chrome",         color:"#4285F4", stage:"#16283f", domains:[], keys:["chrome","browser","direct"] }
+  };
+  var PICKER_ORDER = ["x","telegram","discord","whatsapp","facebook","instagram","messenger","youtube","tiktok","reddit","gmail","chrome"];
+
+  /* UA fragments left by in-app browsers */
+  var UA_HINTS = [
+    { frag:"FBAN", app:"facebook" }, { frag:"FBAV", app:"facebook" }, { frag:"FB_IAB", app:"facebook" },
+    { frag:"Instagram", app:"instagram" },
+    { frag:"WhatsApp", app:"whatsapp" },
+    { frag:"Twitter", app:"x" },
+    { frag:"Telegram", app:"telegram" },
+    { frag:"Discord", app:"discord" }
+  ];
+
+  var $ = function(id){ return document.getElementById(id); };
+  var params = new URLSearchParams(location.search);
+  var isAndroid = /Android/i.test(navigator.userAgent) ||
+    (navigator.userAgentData && navigator.userAgentData.platform === "Android");
+  var isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  $("deviceChip").textContent = isAndroid ? "Android device" : (isIOS ? "iPhone / iPad" : "Desktop or other");
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return { "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c];
+    });
+  }
+
+  function matchKey(value){
+    if(!value) return null;
+    var v = String(value).toLowerCase().trim();
+    for(var id in APPS){
+      if(APPS[id].keys.indexOf(v) !== -1) return id;
+      if(APPS[id].name.toLowerCase() === v) return id;
+    }
+    if(v.indexOf("twitter") !== -1 || v === "x.com") return "x";
+    if(v.indexOf("telegram") !== -1) return "telegram";
+    if(v.indexOf("whatsapp") !== -1) return "whatsapp";
+    if(v.indexOf("facebook") !== -1) return "facebook";
+    if(v.indexOf("instagram") !== -1) return "instagram";
+    if(v.indexOf("discord") !== -1) return "discord";
+    if(v.indexOf("tiktok") !== -1) return "tiktok";
+    if(v.indexOf("youtube") !== -1) return "youtube";
+    return null;
+  }
+
+  function detect(){
+    var signals = [];
+    var found = null, how = "";
+
+    /* 1 — explicit link parameter (?from=, ?ref=, ?source=, ?app=, utm_source) */
+    var paramNames = ["from","ref","source","app","utm_source","referrer"];
+    var paramHit = null, paramUsed = "";
+    for(var i=0;i<paramNames.length;i++){
+      var val = params.get(paramNames[i]);
+      if(val){ var m = matchKey(val); if(m){ paramHit = m; paramUsed = paramNames[i] + "=" + val; break; } }
+    }
+    if(paramHit){
+      found = paramHit; how = "link parameter";
+      signals.push({ tag:"URL param", hit:true, html:"Link parameter <code>" + escapeHtml(paramUsed) + "</code> names <b>" + APPS[paramHit].name + "</b> directly — the strongest signal." });
+    } else {
+      var anyParam = params.get("utm_source") || params.get("from") || params.get("ref");
+      signals.push({ tag:"URL param", hit:false, html: anyParam ? "A parameter was present (<code>" + escapeHtml(anyParam) + "</code>) but it doesn't match a known app." : "No <code>?from=</code> or <code>utm_source</code> parameter on this link." });
+    }
+
+    /* 2 — document.referrer */
+    var ref = document.referrer || "";
+    var refHit = null, refHost = "";
+    if(ref){
+      try { refHost = new URL(ref).hostname.replace(/^www\./,""); } catch(e){ refHost = ref; }
+      for(var id in APPS){
+        for(var d=0; d<APPS[id].domains.length; d++){
+          if(refHost === APPS[id].domains[d] || refHost.endsWith("." + APPS[id].domains[d])){ refHit = id; break; }
+        }
+        if(refHit) break;
+      }
+    }
+    if(refHit){
+      if(!found){ found = refHit; how = "referrer"; }
+      signals.push({ tag:"Referrer", hit:true, html:"Your browser reported the previous page as <code>" + escapeHtml(refHost) + "</code>, which belongs to <b>" + APPS[refHit].name + "</b>." });
+    } else {
+      signals.push({ tag:"Referrer", hit:false, html: ref ? "Referrer was <code>" + escapeHtml(refHost) + "</code> — not a known app domain. Many apps strip the referrer, so an empty or unrelated result here is normal." : "No referrer was sent. Apps that open links in an in-app browser often strip it." });
+    }
+
+    /* 3 — in-app browser user-agent hint */
+    var ua = navigator.userAgent || "";
+    var uaHit = null, uaFrag = "";
+    for(var u=0; u<UA_HINTS.length; u++){
+      if(ua.indexOf(UA_HINTS[u].frag) !== -1){ uaHit = UA_HINTS[u].app; uaFrag = UA_HINTS[u].frag; break; }
+    }
+    if(uaHit){
+      if(!found){ found = uaHit; how = "in-app browser"; }
+      signals.push({ tag:"Browser hint", hit:true, html:"Your browser identifies itself with <code>" + escapeHtml(uaFrag) + "</code> — the mark of the <b>" + APPS[uaHit].name + "</b> in-app browser." });
+    } else {
+      signals.push({ tag:"Browser hint", hit:false, html:"No in-app browser marker in the user agent — this looks like a regular browser tab, which hides which app sent you." });
+    }
+
+    return { app: found, how: how, signals: signals };
+  }
+
+  var currentApp = null;
+  var manual = false;
+  var pickerForced = false; /* user tapped "Not the right app?" */
+
+  function render(result){
+    var stage = $("iconStage"), headline = $("headline"), sub = $("subText"),
+        conf = $("confidence"), confText = $("confidenceText"),
+        label = $("detectedLabel"), note = $("btnNote");
+
+    /* signals (inside the folded "How this works" section) */
+    var sigHtml = "";
+    result.signals.forEach(function(s){
+      sigHtml += '<div class="signal' + (s.hit ? " hit" : "") + '"><span class="tag">' + s.tag + '</span><p>' + s.html + "</p></div>";
+    });
+    $("signals").innerHTML = sigHtml;
+
+    if(result.app){
+      currentApp = result.app;
+      var app = APPS[result.app];
+      stage.className = "icon-stage";
+      stage.style.setProperty("--stage", app.stage);
+      stage.innerHTML = ICONS[result.app] || ICONS.unknown;
+      label.textContent = manual ? "Selected app" : "You came from";
+      headline.textContent = "Uninstall " + app.name + "?";
+      sub.textContent = manual
+        ? "You picked " + app.name + " — the button below is aimed at it."
+        : "You opened this link from " + app.name + ". Tap the button and Android asks you to confirm.";
+      $("menuPkg").textContent = app.pkg;
+      conf.className = "confidence" + (manual ? "" : " high");
+      confText.textContent = manual ? "Manually selected" : (result.how === "link parameter" ? "High confidence · link parameter" : result.how === "in-app browser" ? "High confidence · in-app browser" : "Likely match · referrer");
+      $("uninstallLabel").textContent = "Uninstall " + app.short;
+      $("actions").classList.remove("disabled");
+      note.textContent = isAndroid
+        ? "One tap — Android shows its own confirmation for " + app.name + ", and the app is removed only when you confirm there. That's Android's system dialog, not another website."
+        : "The uninstall dialog only opens on Android. On this device the button explains your options instead.";
+      $("changeBtn").style.display = "";
+      if(!pickerForced) $("pickerSection").classList.remove("show");
+    } else {
+      currentApp = null;
+      stage.className = "icon-stage unknown";
+      stage.style.setProperty("--stage", "#1a2029");
+      stage.innerHTML = ICONS.unknown;
+      label.textContent = "Source not detected";
+      headline.textContent = "Which app sent you here?";
+      sub.textContent = "The link didn't say which app it came from — many apps hide that. Tap yours below and the Uninstall button aims at it.";
+      $("menuPkg").textContent = "";
+      conf.className = "confidence";
+      confText.textContent = "No signal matched";
+      $("uninstallLabel").textContent = "Uninstall";
+      $("actions").classList.add("disabled");
+      note.textContent = "Pick your app below first — then Uninstall opens its Android confirmation dialog.";
+      $("changeBtn").style.display = "none";
+      $("pickerSection").classList.add("show");
+      $("pickerTitle").textContent = "Tap the app you came from";
+    }
+    markSelectedTile();
+    $("feedback").className = "feedback";
+    $("feedback").innerHTML = "";
+  }
+
+  function markSelectedTile(){
+    var tiles = $("pickerGrid").children;
+    for(var i=0;i<tiles.length;i++){
+      tiles[i].classList.toggle("selected", tiles[i].getAttribute("data-app") === currentApp);
+    }
+    var chips = $("testRow").children;
+    for(var j=0;j<chips.length;j++){
+      chips[j].classList.toggle("active", chips[j].getAttribute("data-app") === currentApp);
+    }
+  }
+
+  /* ---------------- Picker (inline, inside the sheet) ---------------- */
+  var grid = $("pickerGrid");
+  PICKER_ORDER.forEach(function(id){
+    var app = APPS[id];
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "app-tile";
+    b.setAttribute("data-app", id);
+    b.innerHTML = '<span class="tile-icon" style="background:' + app.color + '">' + (ICONS[id] || ICONS.browser) + "</span>" + escapeHtml(app.short);
+    b.addEventListener("click", function(){
+      manual = true;
+      pickerForced = false;
+      render({ app:id, how:"manual selection", signals: detect().signals });
+      window.scrollTo({ top:0, behavior:"smooth" });
+    });
+    grid.appendChild(b);
+  });
+
+  $("changeBtn").addEventListener("click", function(){
+    var willShow = !$("pickerSection").classList.contains("show");
+    $("pickerSection").classList.toggle("show", willShow);
+    pickerForced = willShow;
+    $("pickerTitle").textContent = "Select the correct app";
+  });
+
+  /* ---------------- Test chips ---------------- */
+  var testRow = $("testRow");
+  [["x","Simulate X"],["telegram","Simulate Telegram"],["whatsapp","Simulate WhatsApp"],["discord","Simulate Discord"],["facebook","Simulate Facebook"],["__none","Simulate unknown"]].forEach(function(pair){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "test-chip";
+    b.setAttribute("data-app", pair[0]);
+    b.textContent = pair[1];
+    b.addEventListener("click", function(){
+      pickerForced = false;
+      if(pair[0] === "__none"){
+        manual = false;
+        render({ app:null, how:"", signals:[
+          { tag:"URL param", hit:false, html:"Simulation cleared every signal — no parameter, no referrer, no browser hint." },
+          { tag:"Referrer", hit:false, html:"No referrer was sent." },
+          { tag:"Browser hint", hit:false, html:"No in-app browser marker present." }
+        ]});
+      } else {
+        manual = false;
+        var r = detect();
+        render({ app:pair[0], how:"link parameter", signals:[
+          { tag:"URL param", hit:true, html:"Simulated link parameter <code>from=" + APPS[pair[0]].keys[0] + "</code> names <b>" + APPS[pair[0]].name + "</b> directly." }
+        ].concat(r.signals.slice(1)) });
+      }
+      window.scrollTo({ top:0, behavior:"smooth" });
+    });
+    testRow.appendChild(b);
+  });
+
+  /* ---------------- Actions ----------------
+     Uninstall fires Android's supported uninstall intent (ACTION_DELETE
+     with the app's package), which opens Android's own uninstall
+     confirmation dialog — the user taps Uninstall there to finish.
+     App info opens the App details settings screen as a secondary route.
+     Neither can remove anything by itself. */
+  function showFb(html){
+    var fb = $("feedback");
+    fb.innerHTML = html;
+    fb.className = "feedback show";
+  }
+  function needApp(){
+    if(currentApp) return APPS[currentApp];
+    $("pickerSection").classList.add("show");
+    showFb("<strong>Pick an app first.</strong> Tap the app you came from in the list just below — then this button targets it.");
+    return null;
+  }
+
+  function fireUninstall(app){
+    var intentUri = "intent:#Intent;action=android.intent.action.DELETE;data=package:" + app.pkg + ";end";
+    showFb("<strong>Opening Android's uninstall confirmation for " + escapeHtml(app.name) + "…</strong> Tap <b>Uninstall</b> in the dialog to finish — nothing is removed until you do. Nothing appeared? Some in-app browsers block intent links — open this page in Chrome and tap Uninstall again, or use App info instead.<br>Intent used: <code>" + escapeHtml(intentUri) + "</code>");
+    try { window.location.href = intentUri; } catch(e){ /* feedback already explains fallback */ }
+  }
+
+  $("menuUninstall").addEventListener("click", function(){
+    var app = needApp(); if(!app) return;
+    if(!isAndroid){
+      showFb("<strong>The uninstall dialog can't be opened from here.</strong> Android's uninstall intent only works on Android phones. " +
+        (isIOS
+          ? "On iPhone, go to <b>Settings → General → iPhone Storage</b>, find <b>" + escapeHtml(app.name) + "</b>, and tap <b>Delete App</b>."
+          : "On this device, open the system settings app and find <b>" + escapeHtml(app.name) + "</b> under Apps to remove it."));
+      return;
+    }
+    fireUninstall(app);
+  });
+
+  $("menuAppInfo").addEventListener("click", function(){
+    var app = needApp(); if(!app) return;
+    if(!isAndroid){
+      showFb("<strong>App info is an Android screen.</strong> On this device, open the system settings app and find <b>" + escapeHtml(app.name) + "</b> under Apps.");
+      return;
+    }
+    var intentUri = "intent:#Intent;action=android.settings.APPLICATION_DETAILS_SETTINGS;data=package:" + app.pkg + ";end";
+    showFb("<strong>Opening App info for " + escapeHtml(app.name) + "…</strong> From there you can also tap <b>Uninstall</b>. If Android shows a browser prompt, choose <b>Settings</b>.");
+    try { window.location.href = intentUri; } catch(e){ /* feedback already explains fallback */ }
+  });
+
+  $("menuShare").addEventListener("click", function(){
+    var app = needApp(); if(!app) return;
+    /* No share sheet from here: sharing this page belongs to the browser.
+       On the real home-screen menu, Share sends the app itself — a web
+       page has no equivalent, so say so plainly instead of faking it. */
+    showFb("<strong>Share lives in your browser, not this page.</strong> On the home-screen menu, Share sends the <b>" + escapeHtml(app.name) + "</b> app itself — a web page can't do that. To send this page on, use your browser's own <b>Share</b> option in its menu.");
+  });
+
+  /* ---------------- Go ----------------
+     The sheet is the first and only thing on screen: detected app, one big
+     Uninstall button. Nothing else to navigate through. */
+  var initial = detect();
+  render(initial);
+
+  /* ?auto=1 on a shared link: when the source app is known and this is
+     Android, go straight to Android's uninstall confirmation on open —
+     the closest a web page can get to "tap link → uninstall dialog".
+     Browsers may still require the tap; the sheet's button is the fallback. */
+  if(params.get("auto") === "1" && initial.app && isAndroid){
+    setTimeout(function(){ fireUninstall(APPS[initial.app]); }, 600);
+  }
+})();
+</script>
+</body>
+</html>
